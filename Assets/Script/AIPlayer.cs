@@ -39,12 +39,10 @@ public class AIPlayer : MonoBehaviour
     {
         player = GetComponent<Player>();
         navMeshAgent = GetComponent<NavMeshAgent>();
-        player.enabled = false;
 
-        // NavMeshAgent 只负责规划路线；实际位移仍交给 CharacterController，
-        // 避免两个组件在同一帧同时修改角色位置而产生抖动或穿模。
-        navMeshAgent.updatePosition = false;
-        navMeshAgent.updateRotation = false;
+        // AI 模式由 Agent 同时驱动位置和朝向；玩家输入启停由 GameManager 按模式统一控制。
+        navMeshAgent.updatePosition = true;
+        navMeshAgent.updateRotation = true;
     }
 
     private void Start()
@@ -89,9 +87,12 @@ public class AIPlayer : MonoBehaviour
         if (!GameManager.Instance.IsGameSimulationRunning())
         {
             // 暂停时保留当前目标和 NavMesh 路径，恢复后可以从原计划继续。
-            player.StopMovement();
+            movement?.Pause();
             return;
         }
+
+        if (currentState == AIState.Moving)
+            movement?.Resume();
 
         // AIPlayer 只负责调度状态；选目标、移动和操作分别交给三个独立模块。
         switch (currentState)

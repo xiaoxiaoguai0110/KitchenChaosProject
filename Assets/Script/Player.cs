@@ -227,6 +227,14 @@ public class Player : KitchenObjectHolder
         return currentPlanarVelocity;
     }
 
+    internal void SetMovementStateFromAgent(Vector3 agentVelocity)
+    {
+        // AI 的移动由 NavMeshAgent 完成；这里只更新动画与脚步声共享的速度状态。
+        agentVelocity.y = 0f;
+        currentPlanarVelocity = agentVelocity;
+        isWalking = currentPlanarVelocity.sqrMagnitude > 0.01f;
+    }
+
     public void StopMovement()
     {
         currentPlanarVelocity = Vector3.zero;

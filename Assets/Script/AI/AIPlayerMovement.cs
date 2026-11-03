@@ -16,6 +16,7 @@ internal sealed class AIPlayerMovement
     private const float AgentPlacementSampleRadius = 1f;
     private const float MoveSpeed = 5f;
     private const float RotationSpeed = 720f;
+    private const float AgentAcceleration = 22f;
     private const float MinimumMoveSpeed = 0.01f;
     private const float MinimumProgressDistance = 0.08f;
     private const float StuckDuration = 2f;
@@ -54,8 +55,10 @@ internal sealed class AIPlayerMovement
         this.player = player;
         this.agent = agent;
 
-        // desiredVelocity 的单位是“米/秒”，要与原有 AI 移动速度保持一致。
+        // Agent 现在拥有角色位移与转向；保留原 AI 的速度、加速和转向手感。
         agent.speed = MoveSpeed;
+        agent.acceleration = AgentAcceleration;
+        agent.angularSpeed = RotationSpeed;
     }
 
     public AIMoveResult MoveTowards(BaseCounter counter, float deltaTime)
@@ -97,7 +100,7 @@ internal sealed class AIPlayerMovement
         // SetDestination 后 Unity 可能需要一帧计算路线，等待期间不能把“暂无路径”误判为失败。
         if (agent.pathPending)
         {
-            player.StopMovement();
+            UpdatePlayerMovementState();
             return AIMoveResult.Moving;
         }
 
@@ -112,7 +115,7 @@ internal sealed class AIPlayerMovement
             return AIMoveResult.Failed;
         }
 
-        // desiredVelocity 已包含路径拐弯、速度和局部避障结果，但它不会替我们移动 CharacterController。
+        // desiredVelocity 用于判断是否仍有移动意图；Agent 自己会沿路径更新 Transform。
         Vector3 velocity = agent.desiredVelocity;
         velocity.y = 0f;
 
@@ -130,22 +133,12 @@ internal sealed class AIPlayerMovement
 
         if (velocity.sqrMagnitude <= MinimumMoveSpeed * MinimumMoveSpeed)
         {
-            player.StopMovement();
+            UpdatePlayerMovementState();
             return AIMoveResult.Moving;
         }
 
-        Vector3 actualVelocity = player.MoveTowardsVelocity(velocity, deltaTime);
-
-        // CharacterController 移动了 Transform 后，要把真实位置同步回 Agent 的内部模拟位置，
-        // 否则路径规划位置会和画面中的角色位置逐帧分离。
-        agent.nextPosition = transform.position;
-
-        Vector3 moveDirection = actualVelocity.normalized;
-        transform.forward = Vector3.RotateTowards(
-            transform.forward,
-            moveDirection,
-            RotationSpeed * Mathf.Deg2Rad * deltaTime,
-            0f);
+        // 动画和脚步声仍读取 Player 的速度状态，但实际位移完全由 NavMeshAgent 完成。
+        UpdatePlayerMovementState();
         return AIMoveResult.Moving;
     }
 
@@ -161,9 +154,9 @@ internal sealed class AIPlayerMovement
     {
         if (agent != null && agent.enabled && agent.isOnNavMesh)
         {
-            // ResetPath 不只是“停下”，还防止下次启用 AI 时继续追逐已经过期的柜台。
+            // 清除旧路径并暂停 Agent，避免状态切换时它继续追逐过期目标。
+            agent.isStopped = true;
             agent.ResetPath();
-            agent.nextPosition = transform.position;
         }
 
         currentCounter = null;
@@ -175,16 +168,32 @@ internal sealed class AIPlayerMovement
         player.StopMovement();
     }
 
+    public void Pause()
+    {
+        if (agent != null && agent.enabled && agent.isOnNavMesh)
+            agent.isStopped = true;
+
+        player.StopMovement();
+    }
+
+    public void Resume()
+    {
+        if (agent != null && agent.enabled && agent.isOnNavMesh)
+            agent.isStopped = false;
+    }
+
+    private void UpdatePlayerMovementState()
+    {
+        player.SetMovementStateFromAgent(agent.velocity);
+    }
+
     private bool EnsureAgentIsOnNavMesh()
     {
         if (agent == null || !agent.enabled)
             return false;
 
         if (agent.isOnNavMesh)
-        {
-            agent.nextPosition = transform.position;
             return true;
-        }
 
         // 场景出生点可能因高度或烘焙误差略微离开 NavMesh，先投影到最近的可行走点。
         if (NavMesh.SamplePosition(
@@ -282,7 +291,12 @@ internal sealed class AIPlayerMovement
             foundCompletePath = true;
         }
 
-        if (!foundCompletePath || !agent.SetDestination(bestDestination))
+        if (!foundCompletePath)
+            return false;
+
+        // Stop() 会暂停 Agent；每次接受新目标前重新允许它沿新路径移动。
+        agent.isStopped = false;
+        if (!agent.SetDestination(bestDestination))
             return false;
 
         currentDestination = bestDestination;

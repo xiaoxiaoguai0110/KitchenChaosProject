@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.AI;
 using UnityEngine.Serialization;
 
 public class GameManager : MonoBehaviour
@@ -34,6 +35,7 @@ public class GameManager : MonoBehaviour
     private bool countDownTimerReachedZero;
     private bool gamePlayingTimerReachedZero;
     private AIPlayer aiPlayer;
+    private NavMeshAgent player2Agent;
     private GameInput subscribedInput;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -51,6 +53,7 @@ public class GameManager : MonoBehaviour
         Instance = this;
         gamePlayingTimeTotal = gamePlayingTimer;
         aiPlayer = player2 != null ? player2.GetComponent<AIPlayer>() : null;
+        player2Agent = player2 != null ? player2.GetComponent<NavMeshAgent>() : null;
         ConfigureGameMode();
     }
     private void Start()
@@ -201,12 +204,20 @@ public class GameManager : MonoBehaviour
     private void ConfigureGameMode()
     {
         bool usesSecondPlayer = GameModeSelection.Current != GameMode.SinglePlayer;
+        bool usesAI = GameModeSelection.Current == GameMode.SinglePlayerWithAI;
 
         if (player2 != null)
+        {
             player2.gameObject.SetActive(usesSecondPlayer);
+            // 所有模式都先关闭 Player 2 输入；正式开始时仅本地双人模式再启用它。
+            player2.enabled = false;
+        }
 
         if (aiPlayer != null)
-            aiPlayer.enabled = GameModeSelection.Current == GameMode.SinglePlayerWithAI;
+            aiPlayer.enabled = usesAI;
+
+        if (player2Agent != null)
+            player2Agent.enabled = usesAI;
     }
     public bool IsWaitingToStartState()
     {
