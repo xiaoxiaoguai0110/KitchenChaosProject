@@ -31,13 +31,14 @@
 | `AIPlayerTargetSelector` | 维护任务预约，并按行为价值和距离选择目标柜台 |
 | `AIOrderPlanner` | 计算订单缺口、识别加工进度、确定食材优先级并反查原料 |
 | `AIPlayerActionController` | 执行普通交互、切菜节奏和炉灶等待 |
-| `AIPlayerMovement` | NavMesh 路径规划、脱困重规划、目标超时、转向及行走动画状态 |
+| `AIPlayerMovement` | NavMeshAgent 路径跟随、脱困重规划、目标超时及 AI 移动状态反馈 |
 
 - `AIPlayer` 从 500+ 行缩减为轻量入口，不再同时承担所有决策和动作细节
 - 目标选择、订单推理、移动和加工均可独立修改，降低新增菜谱或行为时的影响范围
-- 场景仍只需挂载原有 `AIPlayer` 组件，已有 ScriptableObject 配方引用无需迁移
-- 真人与 AI 共用 `CharacterController.Move()`，由 Unity 统一处理柜台和场景碰撞
-- NavMeshAgent 只负责路径规划和局部避障，不直接修改角色 Transform
+- 场景保留 `AIPlayer` 与 `NavMeshAgent` 组件，已有 ScriptableObject 配方引用无需迁移
+- 真人仍由 `CharacterController.Move()` 驱动；AI 则由 `NavMeshAgent` 直接更新位置和行进中的朝向，避免两个组件抢同一个 Transform
+- AI 的 `agent.velocity` 只回传给 `Player` 作为行走动画与脚步声状态，不再用于 CharacterController 位移
+- 出生点偏离 NavMesh 时尝试采样可行走位置并 `Warp`；暂停保留路径，路径失败或持续卡住时重新规划
 - 连续无有效位移时自动更换站位并重新规划；目标长期不可达时会放弃并重新选择
 
 **碰撞检测与主动避让：**
@@ -57,7 +58,7 @@
 ### 2. OOP 架构设计
 - **多态继承体系**：`BaseCounter` 作为抽象基类，7 个子类各自重写 `Interact()` 实现不同柜台行为
 - **ScriptableObject 数据驱动**：食材属性、切菜配方、烹饪配方、订单模板全部配置化，无需修改代码即可扩展新菜品
-- **组件式设计**：AI 作为独立的 `MonoBehaviour` 组件挂载到 Player 上，通过 `Player.enabled = false` 禁用真人输入控制
+- **组件式设计**：AI 作为独立的 `MonoBehaviour` 组件挂载到 Player 2 上，由 `GameManager` 按游戏模式启停 AI、NavMeshAgent 与 Player 2 输入
 
 ### 3. 事件驱动架构
 - 使用 C# `event` 关键字实现模块间解耦
@@ -128,6 +129,13 @@
 ---
 
 ## 版本记录
+
+### v1.17 - AI 移动改由 NavMeshAgent 驱动
+- AI 模式下由 `NavMeshAgent` 直接更新角色位置和行进中的旋转，不再通过 `Player.MoveTowardsVelocity()` / `CharacterController.Move()` 驱动 AI
+- 真人玩家继续使用 CharacterController；本地双人模式禁用 AI Agent，AI 模式关闭 Player 2 输入，避免重复控制
+- `agent.velocity` 继续提供行走动画与脚步声所需的速度状态，暂停恢复时保留当前寻路目标
+- 保留到达判断、路径失败、目标超时和卡住重规划；Agent 出生位置不在 NavMesh 上时尝试 `SamplePosition()` + `Warp()` 修正
+- 静态代码检查通过；当前环境的 Unity Editor 无有效许可证，尚未完成本版本的编译与场景玩法验证
 
 ### v1.16 - AI 任务预约与目标优先级
 - AI 目标选择由随机候选升级为“行为价值 + 距离”评分，优先交付、加工和继续半成品
@@ -286,7 +294,8 @@ Assets/Script/
 | C# | 全部游戏逻辑 |
 | ScriptableObject | 数据驱动架构 |
 | Unity New Input System | 双玩家键盘、手柄与改键输入 |
-| CharacterController | 玩家与 AI 的移动碰撞 |
+| CharacterController | 真人玩家移动与碰撞控制 |
+| NavMeshAgent | AI 路径跟随、位置/朝向驱动与局部避障 |
 | SSH / Git | 版本控制 |
 | GitHub Actions | CI/CD 持续集成 |
 | C# Events | 模块通信 |
