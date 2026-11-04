@@ -36,7 +36,8 @@ internal sealed class AIOrderPlanner
         foreach (KitchenObjectSO ingredient in order.kitchenObjectSOList)
             AddUnique(needed, ingredient);
 
-        List<KitchenObjectSO> existing = GetExistingIngredients();
+        // 订单缺口只统计能用于这张订单的盘子；不兼容的盘子不能冒充制作进度。
+        List<KitchenObjectSO> existing = GetExistingIngredientsForOrder(order);
         needed.RemoveAll(existing.Contains);
         return needed;
     }
@@ -92,6 +93,13 @@ internal sealed class AIOrderPlanner
         return ingredient != null && GetExistingIngredients().Contains(ingredient);
     }
 
+    public bool IsIngredientAvailableOrInProgress(RecipeSO order, KitchenObjectSO ingredient)
+    {
+        return order != null
+            && ingredient != null
+            && GetExistingIngredientsForOrder(order).Contains(ingredient);
+    }
+
     public bool IsOrderActive(RecipeSO order)
     {
         return order != null && orderManager.GetOrderList().Contains(order);
@@ -121,6 +129,25 @@ internal sealed class AIOrderPlanner
             if (IsPlateCompatibleWithOrder(order, plate))
                 return order;
         }
+        return null;
+    }
+
+    public RecipeSO FindCompatibleOrder(
+        PlateKitchenObject plate,
+        KitchenObjectSO requiredIngredient)
+    {
+        if (plate == null || requiredIngredient == null)
+            return null;
+
+        foreach (RecipeSO order in orderManager.GetOrderList())
+        {
+            if (IsPlateCompatibleWithOrder(order, plate)
+                && GetMissingFromPlate(order, plate).Contains(requiredIngredient))
+            {
+                return order;
+            }
+        }
+
         return null;
     }
 
@@ -165,13 +192,18 @@ internal sealed class AIOrderPlanner
 
     private List<KitchenObjectSO> GetExistingIngredients()
     {
+        return GetExistingIngredientsForOrder(null);
+    }
+
+    private List<KitchenObjectSO> GetExistingIngredientsForOrder(RecipeSO order)
+    {
         List<KitchenObjectSO> ingredients = new List<KitchenObjectSO>();
         foreach (BaseCounter counter in counters)
         {
             if (counter == null || !counter.IsHaveKitchenObject())
                 continue;
 
-            AddKitchenObjectProgress(ingredients, counter.GetKitchenObject());
+            AddKitchenObjectProgress(ingredients, counter.GetKitchenObject(), order);
         }
 
         // 真人或 AI 手里拿着的原料也属于“正在处理”，否则双方会重复领取同一种食材。
@@ -179,7 +211,7 @@ internal sealed class AIOrderPlanner
         {
             Player scenePlayer = Player.GetInstance(playerIndex);
             if (scenePlayer != null && scenePlayer.IsHaveKitchenObject())
-                AddKitchenObjectProgress(ingredients, scenePlayer.GetKitchenObject());
+                AddKitchenObjectProgress(ingredients, scenePlayer.GetKitchenObject(), order);
         }
 
         return ingredients;
@@ -187,13 +219,18 @@ internal sealed class AIOrderPlanner
 
     private void AddKitchenObjectProgress(
         List<KitchenObjectSO> ingredients,
-        KitchenObject kitchenObject)
+        KitchenObject kitchenObject,
+        RecipeSO order)
     {
         if (kitchenObject == null)
             return;
 
         if (kitchenObject.TryGetComponent(out PlateKitchenObject plate))
         {
+            // 对单张订单而言，只接受其食材集合的子集盘；全局去重仍可统计任意盘子。
+            if (order != null && !IsPlateCompatibleWithOrder(order, plate))
+                return;
+
             foreach (KitchenObjectSO plateIngredient in plate.GetKitchenObjectSOList())
                 AddUnique(ingredients, plateIngredient);
             return;

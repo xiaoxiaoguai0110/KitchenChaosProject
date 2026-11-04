@@ -70,7 +70,7 @@ internal sealed class AIPlayerTargetSelector
             return false;
         }
 
-        if (!orderPlanner.IsIngredientAvailableOrInProgress(reservedIngredient))
+        if (!orderPlanner.IsIngredientAvailableOrInProgress(reservedOrder, reservedIngredient))
             return false;
 
         // AI 走向原料箱期间，若真人已经领取或开始加工同一食材，
@@ -244,9 +244,20 @@ internal sealed class AIPlayerTargetSelector
         {
             if (counter is ClearCounter clearCounter
                 && clearCounter.IsHaveKitchenObject()
-                && clearCounter.GetKitchenObject().TryGetComponent(out PlateKitchenObject plate)
-                && plate.CanAddKitchenObjectSO(heldObject))
+                && clearCounter.GetKitchenObject().TryGetComponent(out PlateKitchenObject plate))
             {
+                // 只把当前订单缺少的食材放进与该订单兼容的盘子，不能只看盘子是否能装。
+                RecipeSO targetOrder = reservedOrder != null
+                    ? reservedOrder
+                    : orderPlanner.FindCompatibleOrder(plate, heldObject);
+                if (targetOrder == null
+                    || !orderPlanner.IsPlateCompatibleWithOrder(targetOrder, plate)
+                    || !orderPlanner.GetMissingFromPlate(targetOrder, plate).Contains(heldObject)
+                    || !plate.CanAddKitchenObjectSO(heldObject))
+                {
+                    continue;
+                }
+
                 AddCounterUnique(availableCounters, counter);
             }
         }
@@ -282,7 +293,7 @@ internal sealed class AIPlayerTargetSelector
 
         bool orderEnded = !orderPlanner.IsOrderActive(reservedOrder);
         bool workAlreadyCovered = !player.IsHaveKitchenObject()
-            && orderPlanner.IsIngredientAvailableOrInProgress(reservedIngredient);
+            && orderPlanner.IsIngredientAvailableOrInProgress(reservedOrder, reservedIngredient);
         if (orderEnded || workAlreadyCovered)
             ClearReservation();
     }
