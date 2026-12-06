@@ -185,6 +185,9 @@ public class GameManager : MonoBehaviour
 
     private void DisablePlayer()
     {
+        if (GameModeSelection.Current == GameMode.OnlineMultiplayer)
+            return;
+
         if (player1 != null)
             player1.enabled = false;
         if (player2 != null)
@@ -192,6 +195,9 @@ public class GameManager : MonoBehaviour
     }
     private void EnablePlayer()
     {
+        if (GameModeSelection.Current == GameMode.OnlineMultiplayer)
+            return;
+
         if (player1 != null)
             player1.enabled = true;
         if (player2 != null)
@@ -200,6 +206,18 @@ public class GameManager : MonoBehaviour
 
     private void ConfigureGameMode()
     {
+        if (GameModeSelection.Current == GameMode.OnlineMultiplayer)
+        {
+            // 联机模式下玩家由 NetworkManager 按客户端连接动态生成，隐藏场景预置的本地角色。
+            if (player1 != null)
+                player1.gameObject.SetActive(false);
+            if (player2 != null)
+                player2.gameObject.SetActive(false);
+            if (aiPlayer != null)
+                aiPlayer.enabled = false;
+            return;
+        }
+
         bool usesSecondPlayer = GameModeSelection.Current != GameMode.SinglePlayer;
 
         if (player2 != null)

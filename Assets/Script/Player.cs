@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using Unity.Netcode;
 using UnityEngine;
 
 [RequireComponent(typeof(CharacterController))]
@@ -52,6 +53,14 @@ public class Player : KitchenObjectHolder
     [SerializeField, Range(0f, 1f)] private float facingScoreWeight = 0.65f;
     [SerializeField, Min(0f)] private float currentSelectionBonus = 0.12f;
     private bool isWalking = false;
+    private readonly NetworkVariable<bool> networkIsWalking = new NetworkVariable<bool>(
+        false,
+        NetworkVariableReadPermission.Everyone,
+        NetworkVariableWritePermission.Owner);
+    private readonly NetworkVariable<float> networkMoveSpeedNormalized = new NetworkVariable<float>(
+        0f,
+        NetworkVariableReadPermission.Everyone,
+        NetworkVariableWritePermission.Owner);
     private BaseCounter selectedCounter;
     private GameInput subscribedInput;
     private CharacterController characterController;
@@ -60,6 +69,8 @@ public class Player : KitchenObjectHolder
     private float verticalVelocity;
 
     private GameInput ResolvedInput => gameInput != null ? gameInput : GameInput.Instance;
+    private int EffectiveInputPlayerIndex => IsSpawned ? 0 : playerIndex;
+    private bool HasLocalControl => !IsSpawned || IsOwner;
 
     public static Player GetInstance(int index)
     {
@@ -115,14 +126,42 @@ public class Player : KitchenObjectHolder
         UnsubscribeFromInput();
     }
 
-    private void OnDestroy()
+    public override void OnNetworkSpawn()
+    {
+        base.OnNetworkSpawn();
+
+        // 联机模式下根据 ClientId 轻微错开出生位置，避免多个玩家重叠在同一坐标。
+        int slotIndex = (int)(OwnerClientId % 4);
+        Vector3 spawnOffset = new Vector3((slotIndex - 0.5f) * 1.8f, 0f, 0f);
+        if (characterController != null)
+            characterController.enabled = false;
+        transform.position += spawnOffset;
+        if (characterController != null)
+            characterController.enabled = true;
+
+        if (IsOwner)
+        {
+            s_Instances[0] = this;
+            SubscribeToInput();
+        }
+        else
+        {
+            UnsubscribeFromInput();
+        }
+    }
+
+    public override void OnDestroy()
     {
         if (playerIndex >= 0 && playerIndex < MaxPlayers && s_Instances[playerIndex] == this)
             s_Instances[playerIndex] = null;
+
+        base.OnDestroy();
     }
 
     private void SubscribeToInput()
     {
+        if (!HasLocalControl)
+            return;
         if (subscribedInput != null)
             return;
 
@@ -146,7 +185,9 @@ public class Player : KitchenObjectHolder
 
     private void GameInput_OnOperateAction(object sender, GameInput.PlayerActionEventArgs e)
     {
-        if (e.PlayerIndex != playerIndex)
+        if (!HasLocalControl)
+            return;
+        if (e.PlayerIndex != EffectiveInputPlayerIndex)
             return;
         if (GameManager.Instance == null || !GameManager.Instance.IsGameSimulationRunning())
             return;
@@ -168,7 +209,9 @@ public class Player : KitchenObjectHolder
 
     private void GameInput_OnInteractAction(object sender, GameInput.PlayerActionEventArgs e)
     {
-        if (e.PlayerIndex != playerIndex)
+        if (!HasLocalControl)
+            return;
+        if (e.PlayerIndex != EffectiveInputPlayerIndex)
             return;
         if (GameManager.Instance == null || !GameManager.Instance.IsGameSimulationRunning())
             return;
@@ -190,7 +233,10 @@ public class Player : KitchenObjectHolder
 
     private void Update()
     {
-        if (GameManager.Instance == null || !GameManager.Instance.IsGameSimulationRunning())
+        if (!HasLocalControl)
+            return;
+
+        if (GameManager.Instance != null && !GameManager.Instance.IsGameSimulationRunning())
         {
             StopMovement();
             return;
@@ -203,13 +249,22 @@ public class Player : KitchenObjectHolder
     {
         get
         {
-            return isWalking;
+            return IsSpawned && !IsOwner ? networkIsWalking.Value : isWalking;
         }
     }
 
-    public float MovementSpeedNormalized => moveSpeed > 0f
-        ? Mathf.Clamp01(currentPlanarVelocity.magnitude / moveSpeed)
-        : 0f;
+    public float MovementSpeedNormalized
+    {
+        get
+        {
+            if (IsSpawned && !IsOwner)
+                return networkMoveSpeedNormalized.Value;
+
+            return moveSpeed > 0f
+                ? Mathf.Clamp01(currentPlanarVelocity.magnitude / moveSpeed)
+                : 0f;
+        }
+    }
 
     public Vector3 MoveTowardsVelocity(Vector3 desiredVelocity, float deltaTime)
     {
@@ -223,6 +278,7 @@ public class Player : KitchenObjectHolder
 
         // 松开输入后仍会短暂减速，所以动画和脚步声应依据真实速度，而不是按键状态。
         isWalking = currentPlanarVelocity.sqrMagnitude > 0.01f;
+        SyncNetworkMovementState();
         Move(CalculateFrameMotion(currentPlanarVelocity, 1f, deltaTime));
         return currentPlanarVelocity;
     }
@@ -231,6 +287,20 @@ public class Player : KitchenObjectHolder
     {
         currentPlanarVelocity = Vector3.zero;
         isWalking = false;
+        SyncNetworkMovementState();
+    }
+
+    private void SyncNetworkMovementState()
+    {
+        if (!IsSpawned || !IsOwner)
+            return;
+
+        if (networkIsWalking.Value != isWalking)
+            networkIsWalking.Value = isWalking;
+
+        float normalized = moveSpeed > 0f ? Mathf.Clamp01(currentPlanarVelocity.magnitude / moveSpeed) : 0f;
+        if (Mathf.Abs(networkMoveSpeedNormalized.Value - normalized) > 0.02f)
+            networkMoveSpeedNormalized.Value = normalized;
     }
 
     private void Move(Vector3 motion)
@@ -255,7 +325,7 @@ public class Player : KitchenObjectHolder
         if (input == null)
             return;
 
-        Vector3 direction = input.GetMovementDirectionNormalized(playerIndex);
+        Vector3 direction = input.GetMovementDirectionNormalized(EffectiveInputPlayerIndex);
         Vector3 actualVelocity = MoveTowardsVelocity(direction * moveSpeed, Time.deltaTime);
         if (actualVelocity.sqrMagnitude > 0.01f)
         {

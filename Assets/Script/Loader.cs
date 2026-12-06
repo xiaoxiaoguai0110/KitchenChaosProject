@@ -1,5 +1,4 @@
-using System.Collections;
-using System.Collections.Generic;
+using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -17,7 +16,33 @@ public static class Loader
     public static void Load(Scene target)
     {
         Time.timeScale = 1;
+        if (target == Scene.GameMenuScene
+            && NetworkManager.Singleton != null
+            && NetworkManager.Singleton.IsListening)
+        {
+            NetworkManager.Singleton.Shutdown();
+        }
+
         targetScene = target;
+        SceneManager.LoadScene((int)Scene.LoadingScene);
+    }
+
+    /// <summary>
+    /// 联机模式下由房主（Server）调用，通知所有已连接客户端同步切换到目标场景。
+    /// </summary>
+    public static void LoadNetwork(Scene target)
+    {
+        Time.timeScale = 1;
+        targetScene = target;
+
+        if (NetworkManager.Singleton != null
+            && NetworkManager.Singleton.IsServer
+            && NetworkManager.Singleton.SceneManager != null)
+        {
+            NetworkManager.Singleton.SceneManager.LoadScene(target.ToString(), LoadSceneMode.Single);
+            return;
+        }
+
         SceneManager.LoadScene((int)Scene.LoadingScene);
     }
 

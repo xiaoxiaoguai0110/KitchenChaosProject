@@ -1,9 +1,10 @@
 using System;
+using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.AI;
 
 [RequireComponent(typeof(NavMeshAgent))]
-public class AIPlayer : MonoBehaviour
+public class AIPlayer : NetworkBehaviour
 {
     private const float HumanCounterOccupancyDistance = 1.5f;
     private const float BusyTargetRetryDelay = 0.75f;
@@ -80,6 +81,10 @@ public class AIPlayer : MonoBehaviour
 
     private void Update()
     {
+        // 联机模式下 AI 决策与寻路只在房主（Server）端运行，客户端仅接收同步结果。
+        if (!KitchenGameMultiplayer.IsServerOrOffline)
+            return;
+
         if (GameManager.Instance == null || !GameManager.Instance.IsGamePlayingState())
         {
             movement?.Stop();
@@ -110,6 +115,9 @@ public class AIPlayer : MonoBehaviour
 
     private void OnFirstOrderSpawned(object sender, EventArgs e)
     {
+        if (!KitchenGameMultiplayer.IsServerOrOffline)
+            return;
+
         UnsubscribeFromFirstOrder();
         hasReceivedFirstOrder = true;
         SelectNextTarget();

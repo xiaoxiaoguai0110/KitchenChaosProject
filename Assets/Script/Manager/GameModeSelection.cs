@@ -3,6 +3,7 @@ public enum GameMode
     SinglePlayer,
     SinglePlayerWithAI,
     LocalMultiplayer,
+    OnlineMultiplayer,
 }
 
 public static class GameModeSelection
