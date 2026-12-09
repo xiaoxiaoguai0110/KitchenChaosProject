@@ -103,6 +103,11 @@ public class TutorialUI : MonoBehaviour
 
     private void Show()
     {
+        if (GameModeSelection.Current == GameMode.OnlineMultiplayer)
+        {
+            Hide();
+            return;
+        }
         UpdateVisual();
         uiParent.SetActive(true);
     }

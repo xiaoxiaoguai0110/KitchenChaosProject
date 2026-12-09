@@ -16,6 +16,8 @@ public static class Loader
     public static void Load(Scene target)
     {
         Time.timeScale = 1;
+        if (target == Scene.GameMenuScene && LanRoomSession.Current != null)
+            LanRoomSession.Current.Leave(false);
         if (target == Scene.GameMenuScene
             && NetworkManager.Singleton != null
             && NetworkManager.Singleton.IsListening)

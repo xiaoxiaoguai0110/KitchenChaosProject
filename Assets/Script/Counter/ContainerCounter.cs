@@ -13,11 +13,25 @@ public class ContainerCounter : BaseCounter
 
     public override void Interact(Player player)
     {
-        if (player.IsHaveKitchenObject())return;
+        if (player == null || player.IsHaveKitchenObject())
+            return;
+
+        if (KitchenGameMultiplayer.IsOnlineSession)
+        {
+            // 远程客户端发出生成请求时，食材还没生成。由房主直接交到玩家手里，
+            // 不要先生成到柜台再立即尝试转移，否则客户端只会看到食材留在柜台。
+            KitchenGameMultiplayer.Instance?.TakeIngredientFromContainer(this);
+            return;
+        }
+
         CreateKitchenObject(kitchenObjectSO.prefab);
         TransferKitchenObject(this, player);
-        containerCounterVisiual.PlayOpen();
+        PlayOpenVisual();
+    }
 
+    public void PlayOpenVisual()
+    {
+        containerCounterVisiual?.PlayOpen();
     }
 
     public override bool CanInteract(Player player, out string failureReason)

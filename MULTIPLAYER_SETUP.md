@@ -1,47 +1,24 @@
-# KitchenChaosProject NGO 联机接入指南（Stage 1）
+# KitchenChaos 局域网联机指南
 
-当前分支：`feature/multiplayer`  
-目标：在不破坏原有单机 / AI 协作 / 本地双人模式的前提下，接入 **Unity Netcode for GameObjects (NGO 1.11.0)**，跑通双人同屏移动、动画同步与食材网络生成基础框架。
+## 运行
 
----
+- Windows：从 [GitHub Releases](https://github.com/xiaoxiaoguai0110/KitchenChaosProject/releases) 下载联机预览包。完整解压后打开 `KitchenChaosLobby.exe`。
+- Unity：使用 Unity **2022.3.62f1c1** 打开仓库根目录，等待包解析后，从 `Assets/Scenes/0-GameMenu.unity` 进入 Play Mode。大厅和厨房已配置好，不需要重新运行旧版 Stage 1 的配置工具。双开测试可用两个 Windows 游戏进程，或 Unity Editor 加一个构建。
 
-## 一、已完成的代码改动
+## 创建和加入房间
 
-1. **依赖接入**：在 `Packages/manifest.json` 添加 `com.unity.netcode.gameobjects: 1.11.0`。
-2. **网络基础模块（`Assets/Script/Multiplayer/`）**：
-   - `ClientNetworkTransform.cs`：客户端权威位移同步。
-   - `FollowTransform.cs`：联机食材贴合挂点，避免跨客户端改 `NetworkObject` 父节点。
-   - `KitchenGameMultiplayer.cs`：Host/Client 启动管理与食材网络生成/转移/销毁 RPC。
-   - `NetworkTestUI.cs`：开发调试用 Host / Client / 断开面板。
-   - `Assets/Script/ScriptObjects/KitchenObjectListSO.cs`：食材配置索引表（用于 RPC 传递下标）。
-3. **现有系统双模式兼容**：
-   - `Player.cs`：支持 `IsOwner` 权限隔离、联机独立出生偏移、以及通过 `NetworkVariable` 同步行走动画与步速。
-   - `KitchenObject.cs` & `KitchenObjectHolder.cs`：继承 `NetworkBehaviour`，联机时自动路由到 `KitchenGameMultiplayer` 的 RPC 路径，单机保持原行为。
-   - `AIPlayer.cs`：联机时仅在房主（Server）端运行决策与寻路。
-   - `Loader.cs`：新增 `LoadNetwork()` 网络切场景，并在返回主菜单时自动 `Shutdown()`。
-   - `GameModeSelection.cs` & `GameManager.cs`：新增 `GameMode.OnlineMultiplayer`。
+1. 房主选择「在线联机 → 创建房间」。在同一台电脑双开时选「本机双开」；两台电脑连同一个局域网时选「局域网」。
+2. 房主复制房间码；加入者在「在线联机 → 加入房间」中粘贴。双方使用同一个游戏版本。
+3. 房主在 `1 / 2` 时等待，双方加载完厨房后自动开始倒计时。每端控制自己的厨师。
 
----
+房间码用于直连，不是公网中继。若无法加入，先确认双方使用同一版本、模式选择正确；用两台电脑时还要确认它们在同一局域网。
 
-## 二、在 Unity 中的 3 步验收操作
+## 实现要点
 
-1. **打开工程并等待包解析**
-   - 使用 **Unity 2022.3.62f1c1** 打开 `C:\Users\85776\.gemini\antigravity\scratch\KitchenChaosProject`。
-   - 等待 Unity Package Manager 自动下载 `com.unity.netcode.gameobjects` 并完成脚本编译。
-2. **一键配置场景与预制体**
-   - 打开场景：`Assets/Scenes/2-GameScene.unity`。
-   - 点击顶部菜单：**Tools → KitchenChaos → Multiplayer → 一键配置当前场景与预制体（Stage 1）**。
-   - 按 `Ctrl + S` 保存场景。
-3. **本机双开联机测试**
-   - 方式 A：打一个 Windows 窗口化包（`Ctrl + Shift + B`），运行 `.exe` 点左上角 **启动 Host**，再在 Unity Editor 点 Play 后点 **加入 Client**。
-   - 方式 B：安装 **ParrelSync** 插件双开 Editor，一边点 **启动 Host**，一边点 **加入 Client**。
-   - 验证点：两个窗口均可看到两名角色，各自用 WASD 控制自己角色移动，远端角色位置与行走动画实时同步。
+- `LanRoomSession` 管理建房、加入和场景同步；房主等双方加载完成后才生成两名厨师并放行倒计时。
+- `ContainerCounter` 把联机取料请求发给 `KitchenGameMultiplayer`。房主根据发送者识别玩家，从柜台配置读取食材并检查空手，直接生成到玩家手上。
+- `KitchenObjectHolder` 记录各端的持有者，`FollowTransform` 让食材跟随厨师手部或柜台挂点。单机仍使用本地交互路径。
 
----
+## 验证范围
 
-## 三、下一阶段（Stage 2）规划
-
-在 Stage 1 双人移动同步跑通后，可继续推进：
-1. **柜台交互全同步**：将 `CuttingCounter`、`StoveCounter`、`PlateKitchenObject`、`DeliveryCounter` 的状态与进度通过 `ServerRpc / ClientRpc / NetworkVariable` 同步。
-2. **订单与倒计时同步**：将 `OrderManager`、`GameManager` 改为 `NetworkBehaviour`，由房主同步订单生成、分数和倒计时。
-3. **大厅与公网联机**：接入 `Unity Relay + Lobby` 实现房间码跨公网联机，并在 `0-GameMenu` 主菜单新增“在线联机”入口。
+本机双开已验证房间码入场、等待开局、双方同步看到客人取料和放取。跨电脑联机和完整的切菜、烹饪、餐盘、订单及结算流程尚未验收，不支持跨公网联机。

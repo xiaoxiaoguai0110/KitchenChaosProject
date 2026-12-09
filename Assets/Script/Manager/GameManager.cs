@@ -109,6 +109,10 @@ public class GameManager : MonoBehaviour
         switch (state)
         {
             case State.WaitingToStart:
+                // Host 在两位玩家都加载完毕后发放开局信号；候场不消耗游戏时间。
+                if (GameModeSelection.Current == GameMode.OnlineMultiplayer &&
+                    (KitchenGameMultiplayer.Instance == null || !KitchenGameMultiplayer.Instance.RoomReady))
+                    return;
                 waitingToStartTimer -= Time.deltaTime;
                 if (waitingToStartTimer <= 0)
                 {

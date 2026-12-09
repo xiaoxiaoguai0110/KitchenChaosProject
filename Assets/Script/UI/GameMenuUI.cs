@@ -41,6 +41,7 @@ public class GameMenuUI : MonoBehaviour
         singlePlayerPanel.SetActive(false);
         settingsPanel.SetActive(false);
         UpdateFullscreenLabel();
+        gameObject.AddComponent<LanRoomMenu>().Initialize(localMultiplayerButton, settingsButton, quitButton, singlePlayerPanel);
         EventSystem.current?.SetSelectedGameObject(singlePlayerButton.gameObject);
     }
 

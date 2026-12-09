@@ -6,6 +6,12 @@
 
 项目后续打磨计划与任务状态见 [ROADMAP.md](ROADMAP.md)。
 
+## 局域网联机预览
+
+双人可在主菜单通过房间码创建或加入房间。支持本机双开及同一局域网，不支持跨公网。
+
+[下载 Windows 预览包](https://github.com/xiaoxiaoguai0110/KitchenChaosProject/releases/tag/v0.2.0-preview.1) · [联机指南](MULTIPLAYER_SETUP.md) · [更新记录](CHANGELOG.md)
+
 ---
 
 ## 项目亮点

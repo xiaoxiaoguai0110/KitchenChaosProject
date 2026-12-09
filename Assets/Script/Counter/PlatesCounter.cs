@@ -14,7 +14,9 @@ public class PlatesCounter : BaseCounter
 
     private void Update()
     {
-        if (GameManager.Instance == null || !GameManager.Instance.IsGameSimulationRunning())
+        // Stage 1 尚未同步盘子堆；联机时不能创建仅本地存在的盘子。
+        if (GameModeSelection.Current == GameMode.OnlineMultiplayer ||
+            GameManager.Instance == null || !GameManager.Instance.IsGameSimulationRunning())
             return;
 
         if(platesList.Count < plateCountMax)
@@ -65,7 +67,9 @@ public class PlatesCounter : BaseCounter
 
     public void SpawnPlate()
     {
-        if (GameManager.Instance == null || !GameManager.Instance.IsGameSimulationRunning())
+        // Stage 1 尚未同步盘子堆；联机时不能创建仅本地存在的盘子。
+        if (GameModeSelection.Current == GameMode.OnlineMultiplayer ||
+            GameManager.Instance == null || !GameManager.Instance.IsGameSimulationRunning())
             return;
 
         if(platesList.Count >= plateCountMax)

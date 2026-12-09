@@ -330,6 +330,8 @@ GameObject:
   m_Component:
   - component: {fileID: 2274573559803462191}
   - component: {fileID: 2945298917077358979}
+  - component: {fileID: 4273665104217554411}
+  - component: {fileID: 5561588233946310096}
   m_Layer: 0
   m_Name: Plate
   m_TagString: Untagged
@@ -378,6 +380,39 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 61e89dffbe299374fb0f8e422d358c2e, type: 2}
   plateCompleteVisual: {fileID: 1081661372041008403}
   kitchenObjectGridUI: {fileID: 9211769331583632080}
+--- !u!114 &4273665104217554411
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4089511432820401534}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  GlobalObjectIdHash: 0
+  InScenePlacedSourceGlobalObjectIdHash: 0
+  AlwaysReplicateAsRoot: 0
+  SynchronizeTransform: 1
+  ActiveSceneSynchronization: 0
+  SceneMigrationSynchronization: 1
+  SpawnWithObservers: 1
+  DontDestroyWithOwner: 0
+  AutoObjectParentSync: 1
+--- !u!114 &5561588233946310096
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4089511432820401534}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c963edf485f466148b0861735691ee70, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
 --- !u!1001 &717349772834056914
 PrefabInstance:
   m_ObjectHideFlags: 0

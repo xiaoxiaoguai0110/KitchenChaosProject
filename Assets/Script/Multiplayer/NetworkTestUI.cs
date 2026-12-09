@@ -88,6 +88,13 @@ public class NetworkTestUI : MonoBehaviour
             return;
         }
 
+        if (NetworkManager.Singleton.IsClient && !NetworkManager.Singleton.IsHost
+            && !NetworkManager.Singleton.IsConnectedClient)
+        {
+            statusText.text = "Connecting...";
+            return;
+        }
+
         string role = NetworkManager.Singleton.IsHost
             ? "Host（房主）"
             : NetworkManager.Singleton.IsServer ? "Server" : "Client（客户端）";

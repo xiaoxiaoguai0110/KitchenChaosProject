@@ -1,6 +1,8 @@
+using System.Collections;
 using Unity.Netcode;
 using Unity.Netcode.Transports.UTP;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 /// <summary>
 /// 联机会话与网络物品同步管理器（Host-Client 房主权威架构）。
@@ -12,6 +14,19 @@ public class KitchenGameMultiplayer : NetworkBehaviour
     public static KitchenGameMultiplayer Instance { get; private set; }
 
     [SerializeField] private KitchenObjectListSO kitchenObjectListSO;
+
+    private static (bool IsHost, string Address, ushort Port, GameMode PreviousMode)? pendingSession;
+    private bool restoreRunInBackground;
+    private bool previousRunInBackground;
+    private NetworkManager activeManager;
+    private readonly NetworkVariable<bool> roomReady = new NetworkVariable<bool>(false);
+    public bool RoomReady => IsSpawned && roomReady.Value;
+
+    public void ReleaseRoomCountdown()
+    {
+        if (IsServer && IsSpawned)
+            roomReady.Value = true;
+    }
 
     /// <summary>当前是否处于已启动的 NGO 联机会话中。</summary>
     public static bool IsOnlineSession =>
@@ -25,6 +40,7 @@ public class KitchenGameMultiplayer : NetworkBehaviour
     private static void ResetStaticState()
     {
         Instance = null;
+        pendingSession = null;
     }
 
     private void Awake()
@@ -38,38 +54,85 @@ public class KitchenGameMultiplayer : NetworkBehaviour
         Instance = this;
     }
 
+    private void Start()
+    {
+        if (!pendingSession.HasValue)
+            return;
+
+        var request = pendingSession.Value;
+        pendingSession = null;
+
+        // 新厨房的 Awake 已完成：旧单机物品已卸载，预置本地玩家也已隐藏。
+        NetworkManager manager = NetworkManager.Singleton;
+        if (manager != null)
+        {
+            previousRunInBackground = Application.runInBackground;
+            restoreRunInBackground = true;
+            // 本机双开切换焦点时，后台窗口也要继续收发 NGO 消息。
+            Application.runInBackground = true;
+            ConfigureTransport(request.IsHost ? "127.0.0.1" : request.Address,
+                request.Port, request.IsHost ? request.Address : null);
+
+            activeManager = manager;
+            manager.OnClientConnectedCallback += LogConnectedClient;
+            if (request.IsHost ? manager.StartHost() : manager.StartClient())
+                return;
+        }
+
+        Debug.LogError("KitchenGameMultiplayer: failed to start the network session.");
+        GameModeSelection.Select(request.PreviousMode);
+        SceneManager.LoadScene(gameObject.scene.buildIndex);
+    }
+
+    private void LogConnectedClient(ulong clientId)
+    {
+        Debug.Log($"KitchenChaos NGO: {(activeManager.IsHost ? "Host" : "Client")} connected client {clientId}.");
+    }
+
     public override void OnDestroy()
     {
         if (Instance == this)
             Instance = null;
+
+        if (activeManager != null)
+            activeManager.OnClientConnectedCallback -= LogConnectedClient;
+
+        if (restoreRunInBackground)
+            Application.runInBackground = previousRunInBackground;
 
         base.OnDestroy();
     }
 
     public void StartHost(string listenAddress = "0.0.0.0", ushort port = 7777)
     {
-        if (NetworkManager.Singleton == null)
-        {
-            Debug.LogError("KitchenGameMultiplayer: 场景中缺少 NetworkManager。");
-            return;
-        }
-
-        ConfigureTransport("127.0.0.1", port, listenAddress);
-        GameModeSelection.Select(GameMode.OnlineMultiplayer);
-        NetworkManager.Singleton.StartHost();
+        RequestSession(true, listenAddress, port);
     }
 
     public void StartClient(string serverAddress = "127.0.0.1", ushort port = 7777)
     {
-        if (NetworkManager.Singleton == null)
-        {
-            Debug.LogError("KitchenGameMultiplayer: 场景中缺少 NetworkManager。");
-            return;
-        }
+        string address = string.IsNullOrWhiteSpace(serverAddress) ? "127.0.0.1" : serverAddress.Trim();
+        RequestSession(false, address, port);
+    }
 
-        ConfigureTransport(string.IsNullOrWhiteSpace(serverAddress) ? "127.0.0.1" : serverAddress.Trim(), port);
+    private void RequestSession(bool isHost, string address, ushort port)
+    {
+        if (pendingSession.HasValue || IsOnlineSession)
+            return;
+
+        GameMode previousMode = GameModeSelection.Current;
+        pendingSession = (isHost, address, port, previousMode);
         GameModeSelection.Select(GameMode.OnlineMultiplayer);
-        NetworkManager.Singleton.StartClient();
+        // 不直接在单机厨房开 NGO，否则本地克隆可能被误登记为场景自带的网络对象。
+        StartCoroutine(ReloadForSession(gameObject.scene.buildIndex));
+    }
+
+    private IEnumerator ReloadForSession(int sceneIndex)
+    {
+        // NGO 会把 NetworkManager 留在 DontDestroyOnLoad；先释放旧单例再载入新场景。
+        if (NetworkManager.Singleton != null)
+            Destroy(NetworkManager.Singleton.gameObject);
+        yield return null;
+        SceneManager.LoadScene(sceneIndex);
     }
 
     public void ShutdownSession()
@@ -106,6 +169,45 @@ public class KitchenGameMultiplayer : NetworkBehaviour
         return kitchenObjectListSO.kitchenObjectSOList[index];
     }
 
+    public void TakeIngredientFromContainer(ContainerCounter counter)
+    {
+        if (IsSpawned && counter != null && counter.IsSpawned)
+            TakeIngredientFromContainerServerRpc(counter.NetworkObject);
+    }
+
+    [ServerRpc(RequireOwnership = false)]
+    private void TakeIngredientFromContainerServerRpc(
+        NetworkObjectReference counterReference,
+        ServerRpcParams rpcParams = default)
+    {
+        // 食材由柜台配置决定，收件人由发起 RPC 的连接决定，不由客户端指定。
+        if (!counterReference.TryGet(out NetworkObject counterNetObj, NetworkManager)
+            || !counterNetObj.TryGetComponent(out ContainerCounter counter)
+            || !NetworkManager.ConnectedClients.TryGetValue(rpcParams.Receive.SenderClientId, out NetworkClient client)
+            || client.PlayerObject == null
+            || !client.PlayerObject.TryGetComponent(out Player player)
+            || !player.IsSpawned
+            || GameManager.Instance == null
+            || !GameManager.Instance.IsGameSimulationRunning()
+            || !counter.CanInteract(player, out _))
+        {
+            return;
+        }
+
+        if (TrySpawnKitchenObject(counter.KitchenObjectSO, player))
+            PlayContainerOpenClientRpc(counterReference);
+    }
+
+    [ClientRpc]
+    private void PlayContainerOpenClientRpc(NetworkObjectReference counterReference)
+    {
+        if (counterReference.TryGet(out NetworkObject counterNetObj, NetworkManager)
+            && counterNetObj.TryGetComponent(out ContainerCounter counter))
+        {
+            counter.PlayOpenVisual();
+        }
+    }
+
     public void SpawnKitchenObject(KitchenObjectSO kitchenObjectSO, KitchenObjectHolder targetHolder)
     {
         int index = GetKitchenObjectSOIndex(kitchenObjectSO);
@@ -127,28 +229,33 @@ public class KitchenGameMultiplayer : NetworkBehaviour
     [ServerRpc(RequireOwnership = false)]
     private void SpawnKitchenObjectServerRpc(int kitchenObjectSOIndex, NetworkObjectReference holderReference)
     {
-        KitchenObjectSO kitchenObjectSO = GetKitchenObjectSOFromIndex(kitchenObjectSOIndex);
-        if (kitchenObjectSO == null || kitchenObjectSO.prefab == null)
-            return;
+        if (holderReference.TryGet(out NetworkObject holderNetworkObject, NetworkManager)
+            && holderNetworkObject.TryGetComponent(out KitchenObjectHolder holder))
+        {
+            TrySpawnKitchenObject(GetKitchenObjectSOFromIndex(kitchenObjectSOIndex), holder);
+        }
+    }
 
-        if (!holderReference.TryGet(out NetworkObject holderNetworkObject))
-            return;
-
-        KitchenObjectHolder holder = holderNetworkObject.GetComponent<KitchenObjectHolder>();
-        if (holder == null || holder.IsHaveKitchenObject())
-            return;
+    private bool TrySpawnKitchenObject(KitchenObjectSO kitchenObjectSO, KitchenObjectHolder holder)
+    {
+        if (kitchenObjectSO == null || kitchenObjectSO.prefab == null
+            || !holder.IsSpawned || holder.IsHaveKitchenObject())
+            return false;
 
         GameObject spawnedGameObject = Instantiate(kitchenObjectSO.prefab);
-        NetworkObject spawnedNetworkObject = spawnedGameObject.GetComponent<NetworkObject>();
-        if (spawnedNetworkObject == null)
+        if (!spawnedGameObject.TryGetComponent(out NetworkObject spawnedNetworkObject)
+            || !spawnedGameObject.TryGetComponent(out KitchenObject kitchenObject))
         {
-            Debug.LogError($"KitchenGameMultiplayer: 食材预制体 {kitchenObjectSO.prefab.name} 缺少 NetworkObject 组件。");
+            Debug.LogError($"KitchenGameMultiplayer: 食材预制体 {kitchenObjectSO.prefab.name} 缺少网络物品组件。");
             Destroy(spawnedGameObject);
-            return;
+            return false;
         }
 
         spawnedNetworkObject.Spawn(true);
-        BindKitchenObjectToHolderClientRpc(spawnedNetworkObject, holderReference);
+        // 先更新房主持有状态，连点发来的下一次请求不能再生成一份。
+        holder.AddKitchenObject(kitchenObject);
+        BindKitchenObjectToHolderClientRpc(spawnedNetworkObject, holder.NetworkObject);
+        return true;
     }
 
     public void TransferKitchenObject(KitchenObjectHolder sourceHolder, KitchenObjectHolder targetHolder)
@@ -230,11 +337,10 @@ public class KitchenGameMultiplayer : NetworkBehaviour
 
         KitchenObject kitchenObject = kitchenNetObj.GetComponent<KitchenObject>();
         KitchenObjectHolder holder = holderNetObj.GetComponent<KitchenObjectHolder>();
-        if (kitchenObject == null || holder == null)
+        if (kitchenObject == null || holder == null || holder.GetKitchenObject() == kitchenObject)
             return;
 
-        kitchenObject.AttachToHolder(holder);
-        holder.SetKitchenObjectLocal(kitchenObject);
+        holder.AddKitchenObject(kitchenObject);
     }
 
     [ClientRpc]
