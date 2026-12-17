@@ -78,6 +78,10 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 1066315707062317976, guid: b74305ab394b6524b847ba8d3774fd9b,
         type: 3}
       insertIndex: -1
+      addedObject: {fileID: -5529242689931126047}
+    - targetCorrespondingSourceObject: {fileID: 1066315707062317976, guid: b74305ab394b6524b847ba8d3774fd9b,
+        type: 3}
+      insertIndex: -1
       addedObject: {fileID: 3829170903319337922}
   m_SourcePrefab: {fileID: 100100000, guid: b74305ab394b6524b847ba8d3774fd9b, type: 3}
 --- !u!1 &624939229251805111 stripped
@@ -86,6 +90,27 @@ GameObject:
     type: 3}
   m_PrefabInstance: {fileID: 459484356954352687}
   m_PrefabAsset: {fileID: 0}
+--- !u!114 &-5529242689931126047
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 624939229251805111}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  GlobalObjectIdHash: 1207502330
+  InScenePlacedSourceGlobalObjectIdHash: 0
+  AlwaysReplicateAsRoot: 0
+  SynchronizeTransform: 1
+  ActiveSceneSynchronization: 0
+  SceneMigrationSynchronization: 1
+  SpawnWithObservers: 1
+  DontDestroyWithOwner: 0
+  AutoObjectParentSync: 1
 --- !u!114 &3829170903319337922
 MonoBehaviour:
   m_ObjectHideFlags: 0

@@ -1,0 +1,15 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!221 &22100000
+AnimatorOverrideController:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: PantryPick
+  m_Controller: {fileID: 9100000, guid: 159fdf44081dc31468b5d2cf94ed008e, type: 2}
+  m_Clips:
+  - m_OriginalClip: {fileID: 7400000, guid: 7e9192aa6090c834589ba44fb1d962a7, type: 2}
+    m_OverrideClip: {fileID: 7400000, guid: 474ce43ddb64afb45bfd13e72bacbc65, type: 2}
+  - m_OriginalClip: {fileID: 7400000, guid: f8c1f20930651254f9dad32e4686d44d, type: 2}
+    m_OverrideClip: {fileID: 7400000, guid: c85ead5c7fabc784bae21dcc459fe3b8, type: 2}

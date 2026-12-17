@@ -5,10 +5,15 @@ public class OrderListUI : MonoBehaviour
 {
     [SerializeField] private Transform recipeParent;
     [SerializeField] private RecipeUI recipeUITemplate;
+    [SerializeField, Min(0f)] private float maxOrderRowWidth;
     private OrderManager subscribedOrderManager;
+    private bool cozy;
+    private float cozyWidth = -1f;
 
     private void Start()
     {
+        cozy = CozyGameplayHudStyle.Applies(this);
+        if (cozy) maxOrderRowWidth = CozyGameplayHudStyle.OrderRow(transform, recipeParent);
         recipeUITemplate.gameObject.SetActive(false);
         SubscribeToOrderManager();
         UpdateUI();
@@ -63,7 +68,10 @@ public class OrderListUI : MonoBehaviour
                 toDestroy.Add(child);
         }
         foreach (Transform child in toDestroy)
+        {
+            child.gameObject.SetActive(false);
             Destroy(child.gameObject);
+        }
 
         OrderManager orderManager = subscribedOrderManager != null
             ? subscribedOrderManager
@@ -79,6 +87,34 @@ public class OrderListUI : MonoBehaviour
             recipeUI.gameObject.SetActive(true);
             recipeUI.UpdateUI(recipeSO);
         }
+        FitOrderRow();
     }
 
+    private void LateUpdate()
+    {
+        if (!cozy || transform is not RectTransform rect) return;
+        float width = CozyGameplayHudStyle.MaxOrderWidth(rect);
+        if (Mathf.Approximately(width, cozyWidth)) return;
+        cozyWidth = maxOrderRowWidth = width;
+        FitOrderRow();
+    }
+
+    private void FitOrderRow()
+    {
+        if (maxOrderRowWidth <= 0f || recipeParent is not RectTransform row)
+            return;
+
+        // 布局完成后量出实际宽度。整排等比缩小，避免订单多时挤进计时器。
+        UnityEngine.UI.LayoutRebuilder.ForceRebuildLayoutImmediate(row);
+        var corners = new Vector3[4];
+        float rightEdge = 0f;
+        foreach (Transform child in row)
+        {
+            if (!child.gameObject.activeSelf || child is not RectTransform card) continue;
+            card.GetWorldCorners(corners);
+            rightEdge = Mathf.Max(rightEdge, row.InverseTransformPoint(corners[2]).x);
+        }
+        float scale = rightEdge > 0f ? Mathf.Min(1f, maxOrderRowWidth / rightEdge) : 1f;
+        row.localScale = new Vector3(scale, scale, 1f);
+    }
 }

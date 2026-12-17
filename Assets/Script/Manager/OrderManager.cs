@@ -201,6 +201,12 @@ public class OrderManager : MonoBehaviour
         return failedDeliveryOrderCount + orderRecipeSOList.Count;
     }
 
+    // Read-only score for the live HUD. Pending orders are penalized only on the results screen.
+    public int GetLiveScore()
+    {
+        return Mathf.Max(0, successDeliveryOrderCount * scorePerSuccessfulOrder - failedDeliveryOrderCount * failedOrderPenalty);
+    }
+
     public int GetFinalScore()
     {
         int score = successDeliveryOrderCount * scorePerSuccessfulOrder

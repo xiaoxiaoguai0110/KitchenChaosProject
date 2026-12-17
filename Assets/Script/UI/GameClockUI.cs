@@ -22,6 +22,12 @@ public class GameClockUI : MonoBehaviour
 
     private void Awake()
     {
+        if (CozyGameplayHudStyle.Applies(this) && uiParent != null && uiParent.transform is RectTransform rect)
+        {
+            CozyGameplayHudStyle.Clock(rect, timeText, progressImage);
+            normalColor = new Color32(66, 42, 34, 255);
+            warningColor = new Color32(172, 81, 64, 255);
+        }
         timeTextBaseScale = timeText.transform.localScale;
     }
 
@@ -74,12 +80,13 @@ public class GameClockUI : MonoBehaviour
 
         float remainingTime = Mathf.Max(0, GameManager.Instance.GetGamePlayingTimer());
         progressImage.fillAmount = GameManager.Instance.GetGamePlayingTimerNormalized();
-        timeText.text = Mathf.CeilToInt(remainingTime).ToString();
+        int wholeSeconds = Mathf.CeilToInt(remainingTime);
+        timeText.text = $"{wholeSeconds / 60:00}:{wholeSeconds % 60:00}";
 
         bool isWarning = remainingTime <= warningThreshold;
         Color currentColor = isWarning ? warningColor : normalColor;
         progressImage.color = currentColor;
-        timeText.color = isWarning ? warningColor : Color.white;
+        timeText.color = isWarning ? warningColor : normalColor;
 
         // 最后十秒使用缩放脉冲，而不是每帧修改位置；这样既醒目，也不会破坏右上角锚点。
         float pulse = isWarning

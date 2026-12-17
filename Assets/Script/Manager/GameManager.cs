@@ -159,6 +159,15 @@ public class GameManager : MonoBehaviour
     }
 
 
+    // Entered only by the separate training scene. Keep real counters running,
+    // but unsubscribe from normal pause input and stop the match clock.
+    internal void BeginPractice()
+    {
+        enabled = false;
+        TurnToGamePlaying();
+        ToggleGame();
+    }
+
     private void TurnToWaitingToStart()
     {
         state = State.WaitingToStart;

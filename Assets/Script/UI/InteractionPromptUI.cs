@@ -16,6 +16,8 @@ public class InteractionPromptUI : MonoBehaviour
     private GameInput subscribedInput;
     private UIFeedbackPulse feedbackPulse;
     private float feedbackTimer;
+    private bool cozy;
+    private float nextPromptRefresh;
 
     private void Awake()
     {
@@ -29,6 +31,8 @@ public class InteractionPromptUI : MonoBehaviour
 
     private void Start()
     {
+        cozy = CozyGameplayHudStyle.Applies(this);
+        if (cozy) CozyGameplayHudStyle.Prompts(playerIndex, promptPanel, promptText, feedbackPanel, feedbackText);
         TryBindPlayer();
         HideAll();
         RefreshPrompt();
@@ -64,6 +68,13 @@ public class InteractionPromptUI : MonoBehaviour
             promptPanel.SetActive(false);
             feedbackPanel.SetActive(false);
             return;
+        }
+
+        // Counter availability can change without a selected-counter event (e.g. a plate spawns).
+        if (cozy && Time.unscaledTime >= nextPromptRefresh)
+        {
+            nextPromptRefresh = Time.unscaledTime + .15f;
+            RefreshPrompt();
         }
 
         if (feedbackTimer <= 0f)
@@ -155,6 +166,12 @@ public class InteractionPromptUI : MonoBehaviour
             return;
         }
 
+        if (cozy)
+        {
+            RefreshCozyPrompt(counter);
+            return;
+        }
+
         string interactKey = GameInput.Instance.GetBindingDisplayString(
             GameInput.BindingType.Interact,
             playerIndex);
@@ -170,6 +187,46 @@ public class InteractionPromptUI : MonoBehaviour
 
         promptText.text = message;
         promptPanel.SetActive(true);
+    }
+
+    private void RefreshCozyPrompt(BaseCounter counter)
+    {
+        bool canInteract = counter.CanInteract(player, out _);
+        bool canOperate = counter.SupportsOperate() && counter.CanOperate(player, out _);
+        bool show = (canInteract || canOperate) && GameManager.Instance != null
+            && GameManager.Instance.IsGameSimulationRunning();
+        if (!show)
+        {
+            promptPanel.SetActive(false);
+            return;
+        }
+
+        var input = GameInput.Instance;
+        string message = "";
+        string prefix = GameModeSelection.Current == GameMode.LocalMultiplayer
+            ? (playerIndex == 0 ? "<color=#AC5140>P1</color>  " : "<color=#4C6E52>P2</color>  ")
+            : "";
+        if (canInteract)
+        {
+            string key = CozyGameplayHudStyle.ShortKey(input.GetBindingDisplayString(GameInput.BindingType.Interact, playerIndex));
+            string action;
+            if (counter is PlatesCounter) action = "取一个盘子";
+            else if (counter is ContainerCounter bin && bin.KitchenObjectSO != null)
+                action = "取" + bin.KitchenObjectSO.objectName;
+            else if (counter is DeliveryCounter) action = "出餐";
+            else if (counter is TrashCounter) action = "丢掉";
+            else action = player.IsHaveKitchenObject() ? "放置" : "拿取";
+            message = "<color=#4C6E52>[" + key + "]</color> " + action;
+        }
+        if (canOperate)
+        {
+            string key = CozyGameplayHudStyle.ShortKey(input.GetBindingDisplayString(GameInput.BindingType.Operate, playerIndex));
+            if (message.Length != 0) message += "   ";
+            message += "<color=#4C6E52>[" + key + "]</color> 切配";
+        }
+        message = prefix + message;
+        if (promptText.text != message) promptText.text = message;
+        if (!promptPanel.activeSelf) promptPanel.SetActive(true);
     }
 
     private void HideAll()

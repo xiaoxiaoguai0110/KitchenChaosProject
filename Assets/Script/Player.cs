@@ -48,7 +48,7 @@ public class Player : KitchenObjectHolder
     [SerializeField] private GameInput gameInput;
     [SerializeField] private LayerMask counterLayerMask;
     [Header("Interaction Detection")]
-    [SerializeField, Min(0.5f)] private float interactionDistance = 2.25f;
+    [SerializeField, Min(0.5f)] private float counterInteractionDistance = 1.5f;
     [SerializeField, Range(-1f, 1f)] private float minimumInteractionFacingDot = 0.15f;
     [SerializeField, Range(0f, 1f)] private float facingScoreWeight = 0.65f;
     [SerializeField, Min(0f)] private float currentSelectionBonus = 0.12f;
@@ -62,6 +62,8 @@ public class Player : KitchenObjectHolder
         NetworkVariableReadPermission.Everyone,
         NetworkVariableWritePermission.Owner);
     private BaseCounter selectedCounter;
+    // Only assigned to the trainee. Movement and the real target selector stay intact.
+    internal System.Action<BaseCounter, bool> PracticeInteraction { get; set; }
     private GameInput subscribedInput;
     private CharacterController characterController;
     private PlayerInteractionTargetSelector interactionTargetSelector;
@@ -191,6 +193,11 @@ public class Player : KitchenObjectHolder
             return;
         if (GameManager.Instance == null || !GameManager.Instance.IsGameSimulationRunning())
             return;
+        if (PracticeInteraction != null)
+        {
+            PracticeInteraction(selectedCounter, true);
+            return;
+        }
         if (selectedCounter == null)
         {
             ShowInteractionFailure("附近没有可操作的柜台");
@@ -215,6 +222,11 @@ public class Player : KitchenObjectHolder
             return;
         if (GameManager.Instance == null || !GameManager.Instance.IsGameSimulationRunning())
             return;
+        if (PracticeInteraction != null)
+        {
+            PracticeInteraction(selectedCounter, false);
+            return;
+        }
         if (selectedCounter == null)
         {
             ShowInteractionFailure("附近没有可交互的柜台");
@@ -369,7 +381,7 @@ public class Player : KitchenObjectHolder
         BaseCounter bestCounter = interactionTargetSelector.FindBestCounter(
             transform.position,
             transform.forward,
-            interactionDistance,
+            counterInteractionDistance,
             minimumInteractionFacingDot,
             facingScoreWeight,
             currentSelectionBonus,
